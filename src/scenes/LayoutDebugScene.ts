@@ -105,7 +105,7 @@ export class LayoutDebugScene extends Phaser.Scene {
 
   private showDebugInfo() {
     // 画面情報
-    const screenInfo = this.add.text(10, 690, 
+    this.add.text(10, 690, 
       `Screen: 1100×720 | Grid: 100px | Click to toggle areas`, {
       fontSize: '14px',
       color: '#ffffff',

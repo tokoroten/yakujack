@@ -433,7 +433,7 @@ export class GameState {
     return this.phase === 'PLAYER_TURN' && 
            !this.roundState.isStanding && 
            !this.roundState.isBust &&
-           this.playerStats.currentAP > 0;
+           this.playerStats.currentAP >= 1;  // Drawには1AP必要
   }
 
   canStand(): boolean {

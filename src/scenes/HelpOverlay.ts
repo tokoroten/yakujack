@@ -8,10 +8,15 @@ export class HelpOverlay {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    this.create();
+    // createメソッドは外部から呼ぶようにする
   }
 
-  private create() {
+  public create() {
+    if (!this.scene || !this.scene.cameras || !this.scene.cameras.main) {
+      // Scene not ready for HelpOverlay - silently return
+      return;
+    }
+    
     const { width, height } = this.scene.cameras.main;
     
     // コンテナ作成

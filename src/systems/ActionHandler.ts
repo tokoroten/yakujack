@@ -46,7 +46,7 @@ export class ActionHandler {
 
   // カードを引く
   private handleDraw(): ActionResult {
-    const apCost = 3;
+    const apCost = 1;  // 3APから1APに変更してゲームバランスを改善
     
     if (!this.gameState.canDraw()) {
       return {
@@ -441,7 +441,7 @@ export class ActionHandler {
     const stats = this.gameState.getPlayerStats();
     
     if (phase === 'PLAYER_TURN') {
-      if (this.gameState.canDraw() && stats.currentAP >= 3) {
+      if (this.gameState.canDraw() && stats.currentAP >= 1) {
         available.push('DRAW');
       }
       

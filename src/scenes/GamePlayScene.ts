@@ -4,8 +4,10 @@ import { ActionHandler } from '../systems/ActionHandler';
 import { CardSprite } from '../ui/CardSprite';
 import { Card } from '../models/Card';
 import { createCharacter } from '../characters';
-import { createRelic } from '../relics';
 import { JobType } from '../types';
+import { GameManager } from '../systems/GameManager';
+import { SoundManager } from '../systems/SoundManager';
+import { createMuteButton } from '../ui/MuteButton';
 
 export class GamePlayScene extends Phaser.Scene {
   private gameState!: GameState;
@@ -29,22 +31,23 @@ export class GamePlayScene extends Phaser.Scene {
   // アクションボタン
   private drawButton!: Phaser.GameObjects.Container;
   private standButton!: Phaser.GameObjects.Container;
-  private skillButtons: Phaser.GameObjects.Container[] = [];
 
   constructor() {
     super({ key: 'GamePlayScene' });
   }
 
-  init(data: { job?: JobType; stage?: number; act?: number }) {
+  init(data?: { job?: JobType; stage?: number; act?: number }) {
+    const gameManager = GameManager.getInstance();
+    
     // ゲーム設定を初期化
     const config: GameConfig = {
-      targetScore: 500, // TODO: ステージによって変更
+      targetScore: 500 + (gameManager.getCurrentStage() * 100), // ステージごとに目標スコア増加
       roundLimit: 10,
-      job: data.job || 'seer',
+      job: data?.job || gameManager.getSelectedJob() || 'seer',
       startingAP: 5,
       startingMana: 3,
-      stage: data.stage || 1,
-      act: data.act || 1
+      stage: data?.stage || gameManager.getCurrentStage(),
+      act: data?.act || gameManager.getCurrentAct()
     };
     
     // キャラクター情報を取得
@@ -69,6 +72,14 @@ export class GamePlayScene extends Phaser.Scene {
   }
 
   create() {
+    // サウンドマネージャー初期化
+    const soundManager = SoundManager.getInstance();
+    soundManager.init(this);
+    // BGMを非同期で開始
+    soundManager.playGameBGM().catch(() => {
+      // エラーを無視（BGMが再生されなくてもゲームは続行）
+    });
+    
     // 背景
     this.add.rectangle(550, 360, 1100, 720, 0x1a1a2e);
     
@@ -78,9 +89,13 @@ export class GamePlayScene extends Phaser.Scene {
     this.createActionButtons();
     this.createBottomUI();
     
+    // ミュートボタンを追加（右上隅）
+    createMuteButton(this, 'top-right');
+    
     // ゲーム開始
     this.gameState.startGame();
     this.updateDisplay();
+    soundManager.playShuffle();
   }
 
   private createTopUI() {
@@ -181,35 +196,29 @@ export class GamePlayScene extends Phaser.Scene {
     const startX = 200;
     
     // Draw
-    this.drawButton = this.createActionButton(startX, apY, 'Draw', '3 AP', 0x3498db);
-    this.drawButton.on('pointerdown', () => this.handleDraw());
+    this.drawButton = this.createActionButton(startX, apY, 'Draw', '1 AP', 0x3498db, () => this.handleDraw());
     
     // Stand
-    this.standButton = this.createActionButton(startX + buttonWidth + buttonSpacing, apY, 'Stand', '0 AP', 0x27ae60);
-    this.standButton.on('pointerdown', () => this.handleStand());
+    this.standButton = this.createActionButton(startX + buttonWidth + buttonSpacing, apY, 'Stand', '0 AP', 0x27ae60, () => this.handleStand());
     
     // Phantom
-    const phantomButton = this.createActionButton(startX + (buttonWidth + buttonSpacing) * 2, apY, 'Phantom', '1 AP', 0x9b59b6);
-    phantomButton.on('pointerdown', () => this.handlePhantom());
+    this.createActionButton(startX + (buttonWidth + buttonSpacing) * 2, apY, 'Phantom', '1 AP', 0x9b59b6, () => this.handlePhantom());
     
     // Dual Suit
-    const dualButton = this.createActionButton(startX + (buttonWidth + buttonSpacing) * 3, apY, 'Dual Suit', '1 AP', 0xe67e22);
-    dualButton.on('pointerdown', () => this.handleDualSuit());
+    this.createActionButton(startX + (buttonWidth + buttonSpacing) * 3, apY, 'Dual Suit', '1 AP', 0xe67e22, () => this.handleDualSuit());
     
     // Face→A
-    const faceAButton = this.createActionButton(startX + (buttonWidth + buttonSpacing) * 4, apY, 'Face→A', '1 AP', 0xe74c3c);
-    faceAButton.on('pointerdown', () => this.handleFaceA());
+    this.createActionButton(startX + (buttonWidth + buttonSpacing) * 4, apY, 'Face→A', '1 AP', 0xe74c3c, () => this.handleFaceA());
     
     // Copy
-    const copyButton = this.createActionButton(startX + (buttonWidth + buttonSpacing) * 5, apY, 'Copy', '1 AP', 0x16a085);
-    copyButton.on('pointerdown', () => this.handleCopy());
+    this.createActionButton(startX + (buttonWidth + buttonSpacing) * 5, apY, 'Copy', '1 AP', 0x16a085, () => this.handleCopy());
   }
 
-  private createActionButton(x: number, y: number, label: string, cost: string, color: number): Phaser.GameObjects.Container {
+  private createActionButton(x: number, y: number, label: string, cost: string, color: number, callback?: () => void): Phaser.GameObjects.Container {
     const button = this.add.container(x, y);
     const bg = this.add.rectangle(0, 0, 110, 60, color);
     bg.setStrokeStyle(2, 0xffffff);
-    bg.setInteractive();
+    bg.setInteractive({ useHandCursor: true });
     
     const labelText = this.add.text(0, -10, label, {
       fontSize: '14px',
@@ -227,12 +236,26 @@ export class GamePlayScene extends Phaser.Scene {
     bg.on('pointerover', () => {
       bg.setScale(1.05);
       bg.setFillStyle(color + 0x222222);
+      SoundManager.getInstance().playHover();
     });
     
     bg.on('pointerout', () => {
       bg.setScale(1);
       bg.setFillStyle(color);
     });
+    
+    // クリック処理
+    if (callback) {
+      bg.on('pointerdown', () => {
+        bg.setScale(0.95);
+      });
+      
+      bg.on('pointerup', () => {
+        bg.setScale(1);
+        SoundManager.getInstance().playClick();
+        callback();
+      });
+    }
     
     return button;
   }
@@ -331,9 +354,9 @@ export class GamePlayScene extends Phaser.Scene {
     const canStand = this.gameState.canStand();
     
     // Drawボタン
-    this.drawButton.setAlpha(canDraw && stats.currentAP >= 3 ? 1 : 0.5);
+    this.drawButton.setAlpha(canDraw && stats.currentAP >= 1 ? 1 : 0.5);
     (this.drawButton.list[0] as Phaser.GameObjects.Rectangle)
-      .setInteractive(canDraw && stats.currentAP >= 3);
+      .setInteractive(canDraw && stats.currentAP >= 1);
     
     // Standボタン
     this.standButton.setAlpha(canStand ? 1 : 0.5);
@@ -345,6 +368,7 @@ export class GamePlayScene extends Phaser.Scene {
   private handleDraw() {
     const result = this.actionHandler.executeAction('DRAW');
     if (result.success) {
+      SoundManager.getInstance().playCardDraw();
       this.showMessage(result.message);
       this.updateDisplay();
     } else {
@@ -355,6 +379,7 @@ export class GamePlayScene extends Phaser.Scene {
   private handleStand() {
     const result = this.actionHandler.executeAction('STAND');
     if (result.success) {
+      SoundManager.getInstance().playClick();
       this.showMessage(result.message);
       this.updateDisplay();
       this.handleRoundEnd();
@@ -366,6 +391,7 @@ export class GamePlayScene extends Phaser.Scene {
   private handlePhantom() {
     const result = this.actionHandler.executeAction('PHANTOM');
     if (result.success) {
+      SoundManager.getInstance().playPhantom();
       this.showMessage(result.message);
       this.updateDisplay();
     } else {
@@ -399,9 +425,16 @@ export class GamePlayScene extends Phaser.Scene {
     if (phase === 'RESULT') {
       // 結果表示
       const state = this.gameState.getRoundState();
-      const message = state.score >= this.gameState.getConfig().targetScore 
+      const roundSuccess = state.score >= this.gameState.getConfig().targetScore;
+      const message = roundSuccess
         ? `ラウンドクリア！スコア: ${state.score}`
         : `ラウンド失敗...スコア: ${state.score}`;
+      
+      if (roundSuccess) {
+        SoundManager.getInstance().playPerfect();
+      } else {
+        SoundManager.getInstance().playBust();
+      }
       
       this.showMessage(message);
       
@@ -427,9 +460,43 @@ export class GamePlayScene extends Phaser.Scene {
       ? `勝利！総スコア: ${totalScore}`
       : `敗北...総スコア: ${totalScore}`;
     
+    if (victory) {
+      SoundManager.getInstance().playWin();
+    } else {
+      SoundManager.getInstance().playLose();
+    }
+    
     this.showMessage(message);
     
-    // TODO: リザルト画面へ遷移
+    // GameManagerに結果を保存
+    const gameManager = GameManager.getInstance();
+    gameManager.addScore(totalScore);
+    if (victory) {
+      gameManager.addXP(100);
+      gameManager.addCoins(50);
+      if (totalScore >= targetScore * 1.5) {
+        gameManager.recordPerfectClear();
+      }
+    } else {
+      gameManager.addXP(25);
+      gameManager.addCoins(10);
+    }
+    
+    // リザルト画面へ遷移
+    this.time.delayedCall(2000, () => {
+      this.cameras.main.fadeOut(500, 0, 0, 0);
+      this.cameras.main.once('camerafadeoutcomplete', () => {
+        this.scene.start('ResultScene', {
+          victory: victory,
+          finalScore: totalScore,
+          targetScore: targetScore,
+          rounds: this.gameState.getCurrentRound(),
+          perfectBonus: totalScore >= targetScore * 1.5 ? 100 : 0,
+          earnedCoins: victory ? 50 : 10,
+          earnedXP: victory ? 100 : 25
+        });
+      });
+    });
   }
 
   private showMessage(text: string) {

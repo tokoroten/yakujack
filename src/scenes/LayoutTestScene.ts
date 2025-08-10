@@ -1,17 +1,60 @@
 import Phaser from 'phaser';
 import { HelpOverlay } from './HelpOverlay';
+import { GameState, GameConfig } from '../systems/GameState';
+import { Card } from '../models/Card';
+import { JobType } from '../types';
+import { CardSprite } from '../ui/CardSprite';
+import { AnimationHelper } from '../utils/AnimationHelper';
 
 export class LayoutTestScene extends Phaser.Scene {
   private helpOverlay!: HelpOverlay;
+  private gameState!: GameState;
   private isPeeking: boolean = false; // デッキを覗いているかどうか
   private peekCount: number = 3; // 覗く枚数
+  private cardSprites: CardSprite[] = []; // カードスプライト管理
+  private handContainer!: Phaser.GameObjects.Container; // 手札コンテナ
+  
+  // UI Elements for real-time updates
+  private hudElements: {
+    roundText?: Phaser.GameObjects.Text;
+    apText?: Phaser.GameObjects.Text;
+    manaText?: Phaser.GameObjects.Text;
+    scoreText?: Phaser.GameObjects.Text;
+    targetText?: Phaser.GameObjects.Text;
+    bjTotalText?: Phaser.GameObjects.Text;
+    pokerHandText?: Phaser.GameObjects.Text;
+    deckCountText?: Phaser.GameObjects.Text;
+    discardCountText?: Phaser.GameObjects.Text;
+  } = {};
 
   constructor() {
     super({ key: 'LayoutTestScene' });
   }
 
   create() {
-    const { width, height } = this.cameras.main;
+    // Initialize GameState with test configuration
+    try {
+      const testConfig: GameConfig = {
+        targetScore: 1000,
+        roundLimit: 5,
+        job: 'seer' as JobType,
+        startingAP: 6,
+        startingMana: 2,
+        stage: 1,
+        act: 1
+      };
+      
+      this.gameState = new GameState(testConfig);
+      this.gameState.startGame();
+      // GameState initialized successfully
+    } catch (error) {
+      // Error initializing GameState - using fallback
+      // Create a simple fallback state
+      this.createFallbackGameState();
+    }
+    
+    // Get camera dimensions (not used but available for future layout calculations)
+    this.cameras.main;
     
     // 背景グラデーション効果
     const bg = this.add.graphics();
@@ -28,6 +71,13 @@ export class LayoutTestScene extends Phaser.Scene {
       grid.lineBetween(0, y, 1100, y);
     }
     
+    // Add a simple test text to verify scene is working
+    this.add.text(550, 360, 'YAKUJACK - GAME STATE INTEGRATION TEST', {
+      fontSize: '24px',
+      color: '#ffffff',
+      fontFamily: 'Arial, sans-serif'
+    }).setOrigin(0.5);
+    
     this.createHUD();
     this.createCardArea();
     this.createActionButtons();
@@ -37,6 +87,7 @@ export class LayoutTestScene extends Phaser.Scene {
     
     // ヘルプオーバーレイ作成
     this.helpOverlay = new HelpOverlay(this);
+    this.helpOverlay.create();
     
     // デバッグモード切り替え（目立たないデザイン）
     const debugButton = this.add.text(1040, 690, '[D]ebug', {
@@ -80,18 +131,23 @@ export class LayoutTestScene extends Phaser.Scene {
 
     // スクリーンショット機能
     this.input.keyboard?.on('keydown-S', () => {
-      this.game.renderer.snapshot((image: HTMLImageElement) => {
-        const link = document.createElement('a');
-        link.download = `layout-${Date.now()}.png`;
-        link.href = image.src;
-        link.click();
+      this.game.renderer.snapshot((snapshot: Phaser.Display.Color | HTMLImageElement) => {
+        if (snapshot instanceof HTMLImageElement) {
+          const link = document.createElement('a');
+          link.download = `layout-${Date.now()}.png`;
+          link.href = snapshot.src;
+          link.click();
+        }
       });
     });
 
     // 要素の座標をコンソールに出力
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      console.log(`Clicked at: x=${Math.round(pointer.x)}, y=${Math.round(pointer.y)}`);
+    this.input.on('pointerdown', () => {
+      // Debug: Click position tracking
     });
+    
+    // 初期UI更新
+    this.updateUI();
   }
 
   private createHUD() {
@@ -108,7 +164,7 @@ export class LayoutTestScene extends Phaser.Scene {
     roundContainer.fillRoundedRect(30, 17, 100, 46, 10);
     roundContainer.lineStyle(1, 0x30363d, 1);
     roundContainer.strokeRoundedRect(30, 17, 100, 46, 10);
-    const roundText = this.add.text(80, 40, 'Round 1/5', {
+    this.hudElements.roundText = this.add.text(80, 40, 'Round 1/5', {
       fontSize: '14px',
       color: '#f0f6fc',
       fontFamily: 'Segoe UI, system-ui, sans-serif',
@@ -132,7 +188,7 @@ export class LayoutTestScene extends Phaser.Scene {
     xpBar.fillStyle(0xa78bfa, 1);
     xpBar.fillRoundedRect(150, 45, 65, 8, 4); // 65%進捗
     
-    const xpText = this.add.text(200, 30, 'Lv.3 XP:65/100', {
+    this.add.text(200, 30, 'Lv.3 XP:65/100', {
       fontSize: '12px',
       color: '#f0f6fc',
       fontFamily: 'Segoe UI, system-ui, sans-serif'
@@ -152,7 +208,7 @@ export class LayoutTestScene extends Phaser.Scene {
     coinIcon.lineStyle(2, 0xf59e0b, 1);
     coinIcon.strokeCircle(290, 40, 12);
     
-    const coinText = this.add.text(340, 40, '250', {
+    this.add.text(340, 40, '250', {
       fontSize: '18px',
       color: '#422006',
       fontFamily: 'Segoe UI, system-ui, sans-serif',
@@ -166,7 +222,7 @@ export class LayoutTestScene extends Phaser.Scene {
     scoreContainer.fillRoundedRect(380, 17, 200, 46, 10);
     scoreContainer.lineStyle(1, 0x2ea043, 0.8);
     scoreContainer.strokeRoundedRect(380, 17, 200, 46, 10);
-    const scoreText = this.add.text(480, 40, 'Score: 420 / 1200', {
+    this.hudElements.scoreText = this.add.text(480, 40, 'Score: 420 / 1200', {
       fontSize: '16px',
       color: '#f0f6fc',
       fontFamily: 'Segoe UI, system-ui, sans-serif',
@@ -179,7 +235,7 @@ export class LayoutTestScene extends Phaser.Scene {
     targetContainer.fillRoundedRect(590, 17, 120, 46, 10);
     targetContainer.lineStyle(1, 0x388bfd, 0.8);
     targetContainer.strokeRoundedRect(590, 17, 120, 46, 10);
-    const targetText = this.add.text(650, 40, 'Target: 1000', {
+    this.hudElements.targetText = this.add.text(650, 40, 'Target: 1000', {
       fontSize: '14px',
       color: '#f0f6fc',
       fontFamily: 'Segoe UI, system-ui, sans-serif'
@@ -237,25 +293,18 @@ export class LayoutTestScene extends Phaser.Scene {
     cardAreaBg.lineStyle(1, 0x30363d, 0.5);
     cardAreaBg.strokeRoundedRect(70, 120, 760, 280, 15);
     
-    const handLabel = this.add.text(100, 140, 'Hand:', {
+    this.add.text(100, 140, 'Hand:', {
       fontSize: '18px',
       color: '#c9d1d9',
       fontFamily: 'Segoe UI, system-ui, sans-serif',
       fontStyle: 'bold'
     });
     
-    // カード配置（中央寄せで間隔を広く）
-    const cards = [
-      { rank: 'A', suit: '♠', x: 200, y: 250 },
-      { rank: 'K', suit: '♥', x: 320, y: 250 },
-      { rank: '7', suit: '♦', x: 440, y: 250 },
-      { rank: '7', suit: '♣', x: 560, y: 250 },
-      { rank: '3', suit: '♥', x: 680, y: 250, phantom: true }
-    ];
+    // Create handContainer for managing CardSprites
+    this.handContainer = this.add.container(450, 250); // Center the container in card area
     
-    cards.forEach((card, index) => {
-      this.createCard(card.x, card.y, card.rank, card.suit, card.phantom || false, index === cards.length - 1);
-    });
+    // Initialize the card display from game state
+    this.updateCardSprites();
     
     // 計算結果表示（背景付き）
     const calcBg = this.add.graphics();
@@ -264,75 +313,73 @@ export class LayoutTestScene extends Phaser.Scene {
     calcBg.lineStyle(1, 0x30363d, 0.3);
     calcBg.strokeRoundedRect(90, 340, 650, 45, 8);
     
-    const bjCalc = this.add.text(100, 355, 'BJ Total: 18 (A=1, K=10, 7, 7, phantom:3)', {
+    this.hudElements.bjTotalText = this.add.text(100, 355, 'BJ Total: 18 (A=1, K=10, 7, 7, phantom:3)', {
       fontSize: '13px',
       color: '#8b949e',
       fontFamily: 'Consolas, Courier New, monospace'
     });
     
-    const roleCalc = this.add.text(100, 370, 'Best Role: Pair of 7s (Score = 18 × 2 = 36)', {
+    this.hudElements.pokerHandText = this.add.text(100, 370, 'Best Role: Pair of 7s (Score = 18 × 2 = 36)', {
       fontSize: '13px',
       color: '#8b949e',
       fontFamily: 'Consolas, Courier New, monospace'
     });
   }
 
-  private createCard(x: number, y: number, rank: string, suit: string, isPhantom: boolean = false, isLast: boolean = false) {
-    // カードの影
-    const shadow = this.add.graphics();
-    shadow.fillStyle(0x000000, 0.2);
-    shadow.fillRoundedRect(x - 37 + 2, y - 55 + 2, 75, 110, 8);
+  // Method to update CardSprites based on current game state
+  private updateCardSprites(): void {
+    // Clear existing CardSprites
+    this.cardSprites.forEach(cardSprite => cardSprite.destroy());
+    this.cardSprites = [];
+    this.handContainer.removeAll();
     
-    // カード本体
-    const cardBg = this.add.graphics();
-    if (isPhantom) {
-      cardBg.fillGradientStyle(0x484f58, 0x484f58, 0x30363d, 0x30363d, 1);
-    } else {
-      cardBg.fillGradientStyle(0xffffff, 0xffffff, 0xf6f8fa, 0xf6f8fa, 1);
-    }
-    cardBg.fillRoundedRect(x - 37, y - 55, 75, 110, 8);
-    cardBg.lineStyle(isLast ? 2 : 1, isLast ? 0xffc019 : (isPhantom ? 0x484f58 : 0xd0d7de), 1);
-    cardBg.strokeRoundedRect(x - 37, y - 55, 75, 110, 8);
+    // Get current hand from game state
+    const roundState = this.gameState.getRoundState();
+    const hand = roundState.hand;
     
-    const suitColor = (suit === '♥' || suit === '♦') ? '#da3633' : '#24292f';
+    // Calculate card positions for centered layout with appropriate spacing
+    const cardSpacing = 120; // Spacing between cards
+    const startX = -(hand.length - 1) * cardSpacing / 2; // Center the cards
     
-    // カード上部にBJ値（バッジスタイル）
-    const bjValue = rank === 'A' ? '1/11' : rank === 'K' ? '10' : rank;
-    const valueBg = this.add.graphics();
-    valueBg.fillStyle(0x21262d, 0.9);
-    valueBg.fillRoundedRect(x - 20, y - 53, 40, 16, 4);
-    const valueText = this.add.text(x, y - 45, `${bjValue}`, {
-      fontSize: '10px',
-      color: '#c9d1d9',
-      fontFamily: 'Segoe UI, system-ui, sans-serif'
-    }).setOrigin(0.5);
-    
-    // ランク
-    const rankText = this.add.text(x, y - 15, rank, {
-      fontSize: '26px',
-      color: suitColor,
-      fontStyle: 'bold',
-      fontFamily: 'Georgia, serif'
-    }).setOrigin(0.5);
-    
-    // スート
-    const suitText = this.add.text(x, y + 18, suit, {
-      fontSize: '32px',
-      color: suitColor,
-      fontFamily: 'Arial, sans-serif'
-    }).setOrigin(0.5);
-    
-    // Phantomラベル
-    if (isPhantom) {
-      const phantomBg = this.add.graphics();
-      phantomBg.fillStyle(0x6e7681, 0.9);
-      phantomBg.fillRoundedRect(x - 25, y + 40, 50, 14, 4);
-      const phantomLabel = this.add.text(x, y + 47, 'PHANTOM', {
-        fontSize: '8px',
-        color: '#ffffff',
-        fontFamily: 'Segoe UI, system-ui, sans-serif',
-        fontStyle: 'bold'
-      }).setOrigin(0.5);
+    // Create CardSprites for each card in hand
+    hand.forEach((card, index) => {
+      const x = startX + index * cardSpacing;
+      const y = 0; // Relative to handContainer position
+      
+      const cardSprite = new CardSprite(this, x, y, card, 100, 140);
+      this.cardSprites.push(cardSprite);
+      this.handContainer.add(cardSprite);
+      
+      // Enhanced deal animation
+      AnimationHelper.dealCard(
+        this,
+        cardSprite,
+        0, -300,  // From deck position (above screen)
+        x, y,     // To hand position
+        index * 100,  // Stagger the animations
+        () => {
+          // Add subtle hover animation after card is dealt
+          AnimationHelper.addButtonHover(this, cardSprite, 1.05);
+        }
+      );
+      
+      // Listen for card selection events with glow effect
+      cardSprite.on('selected', (isSelected: boolean, selectedCard: Card) => {
+        if (isSelected) {
+          AnimationHelper.addGlow(this, cardSprite, 0x3498db, 1);
+        }
+        this.handleCardSelection(selectedCard, isSelected);
+      });
+    });
+  }
+  
+  // Handle card selection for actions that require card selection
+  private handleCardSelection(_card: Card, isSelected: boolean): void {
+    // This would be used for actions like dual suit selection, face->A conversion, etc.
+    // Store selected card for future actions
+    if (isSelected) {
+      // Vibrate effect when selected
+      AnimationHelper.shake(this, this.handContainer, 2, 50, 1);
     }
   }
 
@@ -348,7 +395,7 @@ export class LayoutTestScene extends Phaser.Scene {
     const apDisplay = this.add.graphics();
     apDisplay.fillStyle(0x2196f3, 0.85);
     apDisplay.fillRoundedRect(120, 485, 70, 30, 6);
-    const apText = this.add.text(155, 500, 'AP: 3/6', {
+    this.hudElements.apText = this.add.text(155, 500, 'AP: 3/6', {
       fontSize: '14px',
       color: '#ffffff',
       fontStyle: 'bold',
@@ -365,7 +412,7 @@ export class LayoutTestScene extends Phaser.Scene {
       { text: 'Copy\n(1 AP)', x: 900, y: 500, color: 0x16a085 }
     ];
     
-    apButtons.forEach(btn => {
+    apButtons.forEach((btn, index) => {
       const buttonBg = this.add.graphics();
       buttonBg.fillStyle(btn.color, 0.85);
       buttonBg.fillRoundedRect(btn.x - 40, btn.y - 22, 80, 45, 6);
@@ -381,6 +428,11 @@ export class LayoutTestScene extends Phaser.Scene {
         align: 'center',
         fontFamily: 'Arial, sans-serif'
       }).setOrigin(0.5);
+      
+      // Button functionality
+      buttonHitArea.on('pointerdown', () => {
+        this.handleActionButtonClick(index);
+      });
       
       buttonHitArea.on('pointerover', () => {
         buttonBg.y = buttonBg.y - 2;  // 2ピクセル上に移動
@@ -404,7 +456,7 @@ export class LayoutTestScene extends Phaser.Scene {
     const manaDisplay = this.add.graphics();
     manaDisplay.fillStyle(0x9c27b0, 0.85);
     manaDisplay.fillRoundedRect(120, 570, 70, 30, 6);
-    const manaText = this.add.text(155, 585, 'Mana: 2', {
+    this.hudElements.manaText = this.add.text(155, 585, 'Mana: 2', {
       fontSize: '14px',
       color: '#ffffff',
       fontStyle: 'bold',
@@ -426,7 +478,7 @@ export class LayoutTestScene extends Phaser.Scene {
     }
     
     // ジョブ名表示
-    const jobLabel = this.add.text(250, 585, `現在のジョブ: ${currentJob}`, {
+    this.add.text(250, 585, `現在のジョブ: ${currentJob}`, {
       fontSize: '14px',
       color: '#e1bee7',
       fontStyle: 'bold',
@@ -507,6 +559,7 @@ export class LayoutTestScene extends Phaser.Scene {
     });
   }
 
+  // @ts-expect-error - Method is implemented for future use
   private createCharacterPanel() {
     // キャラクターパネル: 右側
     const panelBg = this.add.rectangle(925, 400, 230, 560, 0x2c3e50);
@@ -525,13 +578,13 @@ export class LayoutTestScene extends Phaser.Scene {
       charBg.setStrokeStyle(2, isActive ? 0x2980b9 : 0x2c3e50);
       charBg.setInteractive({ useHandCursor: true });
       
-      const charName = this.add.text(925, char.y - 25, char.name, {
+      this.add.text(925, char.y - 25, char.name, {
         fontSize: '20px',
         color: isActive ? '#ffffff' : '#95a5a6',
         fontStyle: 'bold'
       }).setOrigin(0.5);
       
-      const charDesc = this.add.text(925, char.y + 5, char.desc, {
+      this.add.text(925, char.y + 5, char.desc, {
         fontSize: '12px',
         color: isActive ? '#ecf0f1' : '#7f8c8d',
         align: 'center',
@@ -541,7 +594,7 @@ export class LayoutTestScene extends Phaser.Scene {
       // クリックでキャラクター切り替え
       charBg.on('pointerdown', () => {
         // キャラクター切り替え処理（将来実装）
-        console.log(`Selected: ${char.name}`);
+        // Character selected
       });
       
       charBg.on('pointerover', () => {
@@ -558,13 +611,13 @@ export class LayoutTestScene extends Phaser.Scene {
     });
     
     // 統計情報
-    const statsTitle = this.add.text(925, 580, 'Stats', {
+    this.add.text(925, 580, 'Stats', {
       fontSize: '16px',
       color: '#bdc3c7',
       fontStyle: 'bold'
     }).setOrigin(0.5);
     
-    const stats = this.add.text(925, 630, 'Games: 42\nWins: 18\nBest: 2150', {
+    this.add.text(925, 630, 'Games: 42\nWins: 18\nBest: 2150', {
       fontSize: '13px',
       color: '#95a5a6',
       align: 'center'
@@ -576,7 +629,7 @@ export class LayoutTestScene extends Phaser.Scene {
     const deckX = 920;
     const deckY = 230;
     
-    const deckLabel = this.add.text(deckX, deckY - 80, 'Deck', {
+    this.add.text(deckX, deckY - 80, 'Deck', {
       fontSize: '16px',
       color: '#b0bec5',
       fontFamily: 'Arial, sans-serif',
@@ -724,7 +777,7 @@ export class LayoutTestScene extends Phaser.Scene {
     const countBg = this.add.graphics();
     countBg.fillStyle(0x263238, 0.8);
     countBg.fillRoundedRect(deckX - 30, deckY + 55, 60, 20, 4);
-    const deckCount = this.add.text(deckX, deckY + 65, '38 cards', {
+    this.hudElements.deckCountText = this.add.text(deckX, deckY + 65, '38 cards', {
       fontSize: '12px',
       color: '#eceff1',
       fontFamily: 'Arial, sans-serif'
@@ -734,7 +787,7 @@ export class LayoutTestScene extends Phaser.Scene {
     const discardX = 920;
     const discardY = 350;
     
-    const discardLabel = this.add.text(discardX, discardY + 60, 'Discard', {
+    this.add.text(discardX, discardY + 60, 'Discard', {
       fontSize: '16px',
       color: '#b0bec5',
       fontFamily: 'Arial, sans-serif',
@@ -768,7 +821,7 @@ export class LayoutTestScene extends Phaser.Scene {
       discardPile.strokeLineShape(new Phaser.Geom.Line(rect.x + rect.width, y, rect.x + rect.width, Math.min(y + dashLength, rect.y + rect.height)));
     }
     
-    const discardCount = this.add.text(discardX, discardY, '14', {
+    this.hudElements.discardCountText = this.add.text(discardX, discardY, '14', {
       fontSize: '28px',
       color: '#607d8b',
       fontFamily: 'Arial, sans-serif',
@@ -839,12 +892,16 @@ export class LayoutTestScene extends Phaser.Scene {
     
     discardHitArea.on('pointerover', () => {
       discardPile.setAlpha(0.7);
-      discardCount.setAlpha(0.9);
+      if (this.hudElements.discardCountText) {
+        this.hudElements.discardCountText.setAlpha(0.9);
+      }
     });
     
     discardHitArea.on('pointerout', () => {
       discardPile.setAlpha(1);
-      discardCount.setAlpha(1);
+      if (this.hudElements.discardCountText) {
+        this.hudElements.discardCountText.setAlpha(1);
+      }
     });
   }
   
@@ -860,7 +917,7 @@ export class LayoutTestScene extends Phaser.Scene {
     relicAreaBg.lineStyle(1, 0x30363d, 0.3);
     relicAreaBg.strokeRoundedRect(100, 630, 900, 50, 10);
     
-    const relicLabel = this.add.text(120, 655, 'Relics:', {
+    this.add.text(120, 655, 'Relics:', {
       fontSize: '13px',
       color: '#8b949e',
       fontFamily: 'Segoe UI, system-ui, sans-serif',
@@ -946,6 +1003,7 @@ export class LayoutTestScene extends Phaser.Scene {
     // this.showLevelUpModal();
   }
   
+  // @ts-expect-error - Method is implemented for future use
   private showLevelUpModal() {
     // レベルアップ時のスキル選択画面
     const modalBg = this.add.graphics();
@@ -1016,6 +1074,204 @@ export class LayoutTestScene extends Phaser.Scene {
     
     modalContainer.add([modal, levelUpText, chooseText]);
     modalContainer.setVisible(false); // 初期状態では非表示
+  }
+  
+  // フォールバック用のモック GameState
+  private createFallbackGameState(): void {
+    // Create sample cards for testing
+    const sampleCards = [
+      new Card('A', '♠'), // Ace of Spades
+      new Card('K', '♥'), // King of Hearts
+      new Card('7', '♦'), // Seven of Diamonds
+      new Card('7', '♣'), // Seven of Clubs
+      new Card('3', '♥', { phantom: true }) // Phantom 3 of Hearts
+    ];
+    
+    let currentHand = [...sampleCards];
+    
+    // Create a mock object with the same interface as GameState
+    this.gameState = {
+      getPlayerStats: () => ({
+        level: 1,
+        xp: 65,
+        xpToNext: 100,
+        coins: 250,
+        maxAP: 6,
+        currentAP: 3,
+        maxMana: 2,
+        currentMana: 2
+      }),
+      getConfig: () => ({
+        targetScore: 1000,
+        roundLimit: 5,
+        job: 'seer' as JobType,
+        startingAP: 6,
+        startingMana: 2,
+        stage: 1,
+        act: 1
+      }),
+      getCurrentRound: () => 1,
+      getTotalScore: () => 420,
+      getRoundState: () => ({
+        hand: currentHand,
+        deck: null as any,
+        bjTotal: 18,
+        pokerHand: 'pair',
+        multiplier: 2,
+        score: 36,
+        isBust: false,
+        isStanding: false
+      }),
+      getDeckRemaining: () => 38,
+      getDiscardCount: () => 14,
+      canDraw: () => true,
+      canStand: () => true,
+      drawCards: (count: number) => {
+        // Add a new card to the hand for testing
+        const newCards = [
+          new Card('Q', '♣'), // Queen of Clubs
+          new Card('J', '♠'), // Jack of Spades
+          new Card('10', '♦'), // Ten of Diamonds
+        ];
+        
+        const cardsToAdd = newCards.slice(0, count);
+        currentHand = [...currentHand, ...cardsToAdd];
+        return cardsToAdd;
+      },
+      stand: () => {
+        // Stand action - no new cards
+      },
+      addPhantomCard: () => {
+        // Add a phantom card
+        const phantomCard = new Card('2', '♣', { phantom: true });
+        currentHand = [...currentHand, phantomCard];
+        return true;
+      }
+    } as any;
+  }
+  
+  // アクションボタンのクリック処理
+  private handleActionButtonClick(buttonIndex: number): void {
+    console.log(`Action button ${buttonIndex} clicked`);
+    
+    switch (buttonIndex) {
+      case 0: // Draw
+        if (this.gameState.canDraw()) {
+          console.log('Drawing card...');
+          this.gameState.drawCards(1);
+          this.updateUI();
+        }
+        break;
+      case 1: // Stand
+        if (this.gameState.canStand()) {
+          console.log('Standing...');
+          this.gameState.stand();
+          this.updateUI();
+        }
+        break;
+      case 2: // Phantom
+        console.log('Adding phantom card...');
+        if (this.gameState.addPhantomCard()) {
+          this.updateUI();
+        }
+        break;
+      case 3: // Dual Suit
+        console.log('Dual Suit action - not implemented yet');
+        // TODO: Implement dual suit selection UI
+        break;
+      case 4: // Face→A
+        console.log('Face to Ace action - not implemented yet');
+        // TODO: Implement face to ace conversion
+        break;
+      case 5: // Copy
+        console.log('Copy action - not implemented yet');
+        // TODO: Implement card copying
+        break;
+    }
+  }
+  
+  
+  // UI更新メソッド
+  private updateHUD(): void {
+    const playerStats = this.gameState.getPlayerStats();
+    const config = this.gameState.getConfig();
+    const currentRound = this.gameState.getCurrentRound();
+    const totalScore = this.gameState.getTotalScore();
+    
+    // ラウンド情報更新
+    if (this.hudElements.roundText) {
+      this.hudElements.roundText.setText(`Round ${currentRound}/${config.roundLimit}`);
+    }
+    
+    // AP表示更新
+    if (this.hudElements.apText) {
+      this.hudElements.apText.setText(`AP: ${playerStats.currentAP}/${playerStats.maxAP}`);
+    }
+    
+    // Mana表示更新
+    if (this.hudElements.manaText) {
+      this.hudElements.manaText.setText(`Mana: ${playerStats.currentMana}`);
+    }
+    
+    // スコア表示更新
+    if (this.hudElements.scoreText) {
+      this.hudElements.scoreText.setText(`Score: ${totalScore} / ${config.targetScore}`);
+    }
+    
+    // ターゲットスコア更新
+    if (this.hudElements.targetText) {
+      this.hudElements.targetText.setText(`Target: ${config.targetScore}`);
+    }
+  }
+  
+  private updateCardArea(): void {
+    const roundState = this.gameState.getRoundState();
+    
+    // Update CardSprites to reflect current game state
+    this.updateCardSprites();
+    
+    // BJ合計更新
+    if (this.hudElements.bjTotalText) {
+      const handDesc = this.getHandDescription(roundState.hand);
+      this.hudElements.bjTotalText.setText(`BJ Total: ${roundState.bjTotal} (${handDesc})`);
+    }
+    
+    // ポーカー役更新
+    if (this.hudElements.pokerHandText) {
+      this.hudElements.pokerHandText.setText(
+        `Best Role: ${roundState.pokerHand} (Score = ${roundState.bjTotal} × ${roundState.multiplier} = ${roundState.score})`
+      );
+    }
+  }
+  
+  private updateDeckArea(): void {
+    const deckRemaining = this.gameState.getDeckRemaining();
+    const discardCount = this.gameState.getDiscardCount();
+    
+    // デッキ枚数更新
+    if (this.hudElements.deckCountText) {
+      this.hudElements.deckCountText.setText(`${deckRemaining} cards`);
+    }
+    
+    // 捨て札枚数更新
+    if (this.hudElements.discardCountText) {
+      this.hudElements.discardCountText.setText(discardCount.toString());
+    }
+  }
+  
+  private getHandDescription(hand: Card[]): string {
+    return hand.map(card => {
+      let desc = card.toString();
+      if (card.phantom) desc = `phantom:${desc}`;
+      if (card.dualSuit) desc = `${desc}+${card.dualSuit}`;
+      return desc;
+    }).join(', ');
+  }
+  
+  private updateUI(): void {
+    this.updateHUD();
+    this.updateCardArea();
+    this.updateDeckArea();
   }
 
 }

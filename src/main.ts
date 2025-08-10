@@ -1,4 +1,8 @@
 import Phaser from 'phaser';
+import { TitleScene } from './scenes/TitleScene';
+import { CharacterSelectScene } from './scenes/CharacterSelectScene';
+import { StageSelectScene } from './scenes/StageSelectScene';
+import { ShopScene } from './scenes/ShopScene';
 import { GamePlayScene } from './scenes/GamePlayScene';
 import { LayoutTestScene } from './scenes/LayoutTestScene';
 import { LayoutDebugScene } from './scenes/LayoutDebugScene';
@@ -10,7 +14,13 @@ const config: Phaser.Types.Core.GameConfig = {
   height: 720,
   parent: 'game-container',
   backgroundColor: '#1a1a2e',
-  scene: [GamePlayScene, LayoutTestScene, LayoutDebugScene, HelpOverlay]
+  scene: [TitleScene, CharacterSelectScene, StageSelectScene, ShopScene, GamePlayScene, LayoutTestScene, LayoutDebugScene, HelpOverlay]
 };
 
-new Phaser.Game(config);
+try {
+  new Phaser.Game(config);
+  // Game created successfully
+} catch (error) {
+  // Handle error silently in production
+  throw error;
+}
