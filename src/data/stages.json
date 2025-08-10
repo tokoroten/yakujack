@@ -1,0 +1,300 @@
+{
+  "version": "1.0.0",
+  "modes": {
+    "tutorial": {
+      "id": "tutorial",
+      "name": "チュートリアル",
+      "description": "基本ルールを学ぶ",
+      "rounds": 3,
+      "quota": 500,
+      "startingAP": 4,
+      "startingMana": 3,
+      "enabled": false,
+      "modifiers": {
+        "hintEnabled": true,
+        "apBonus": 1
+      }
+    },
+    "normal": {
+      "id": "normal",
+      "name": "ノーマル",
+      "description": "標準的な5ラウンド戦",
+      "rounds": 5,
+      "quota": 1200,
+      "startingAP": 3,
+      "startingMana": 0,
+      "enabled": true,
+      "modifiers": {}
+    },
+    "hard": {
+      "id": "hard",
+      "name": "ハード",
+      "description": "高いノルマに挑戦",
+      "rounds": 5,
+      "quota": 1800,
+      "startingAP": 2,
+      "startingMana": 0,
+      "enabled": false,
+      "unlockCondition": {
+        "type": "CLEAR_MODE",
+        "mode": "normal",
+        "count": 1
+      },
+      "modifiers": {
+        "apPenalty": 1
+      }
+    },
+    "expert": {
+      "id": "expert",
+      "name": "エキスパート",
+      "description": "極限への挑戦",
+      "rounds": 5,
+      "quota": 2400,
+      "startingAP": 2,
+      "startingMana": 0,
+      "enabled": false,
+      "unlockCondition": {
+        "type": "CLEAR_MODE",
+        "mode": "hard",
+        "count": 3
+      },
+      "modifiers": {
+        "noManaBonus": true,
+        "deckModifier": "NO_ACES"
+      }
+    },
+    "endless": {
+      "id": "endless",
+      "name": "エンドレス",
+      "description": "どこまで行けるか挑戦",
+      "rounds": -1,
+      "quota": 0,
+      "startingAP": 3,
+      "startingMana": 0,
+      "enabled": false,
+      "unlockCondition": {
+        "type": "TOTAL_SCORE",
+        "value": 10000
+      },
+      "modifiers": {
+        "escalatingQuota": 200,
+        "escalatingBase": 300
+      }
+    },
+    "daily": {
+      "id": "daily",
+      "name": "デイリーチャレンジ",
+      "description": "今日の特別ルール",
+      "rounds": 5,
+      "quota": 1500,
+      "startingAP": 3,
+      "startingMana": 1,
+      "enabled": false,
+      "modifiers": {
+        "dailySeed": true
+      }
+    }
+  },
+  "characters": {
+    "seer": {
+      "id": "seer",
+      "name": "Seer",
+      "description": "山札を覗き見る予見者",
+      "unlocked": true,
+      "abilities": [
+        {
+          "id": "peek",
+          "name": "Peek",
+          "description": "山札の上3枚を見て、1枚をボトムへ送る",
+          "manaCost": 1
+        }
+      ]
+    },
+    "rigger": {
+      "id": "rigger",
+      "name": "Rigger",
+      "description": "山札を操作する仕掛け人",
+      "unlocked": true,
+      "abilities": [
+        {
+          "id": "stack",
+          "name": "Stack",
+          "description": "山札の上5枚を見て、2枚をトップに固定",
+          "manaCost": 2
+        }
+      ]
+    },
+    "monarch": {
+      "id": "monarch",
+      "name": "Monarch",
+      "description": "王の赦免を行使する君主",
+      "unlocked": true,
+      "abilities": [
+        {
+          "id": "royalPardon",
+          "name": "Royal Pardon",
+          "description": "Kを消費して直前のカードを削除",
+          "manaCost": 2,
+          "requirement": "KING_IN_HAND"
+        }
+      ]
+    }
+  },
+  "balanceConfig": {
+    "scoring": {
+      "blackjackTarget": 21,
+      "bustThreshold": 22,
+      "quotaPerRound": 240
+    },
+    "resources": {
+      "apInitial": 3,
+      "apMax": 6,
+      "apBonusBj21": 1,
+      "apBonusRole8": 1
+    },
+    "manaRewards": {
+      "bj20or21": 1,
+      "roleScore8Plus": 1,
+      "lowCards21": 1,
+      "exceedQuota": 1
+    },
+    "actionCosts": {
+      "draw": 1,
+      "phantom": 1,
+      "dualSuit": 1,
+      "convertFaceToAce": 1,
+      "copyDraw": 1,
+      "stand": 0
+    }
+  },
+  "pokerHands": {
+    "HIGH": { "value": 1, "name": "High Card" },
+    "PAIR": { "value": 2, "name": "One Pair" },
+    "TWO_PAIR": { "value": 3, "name": "Two Pair" },
+    "THREE_OF_A_KIND": { "value": 5, "name": "Three of a Kind" },
+    "STRAIGHT": { "value": 8, "name": "Straight" },
+    "FLUSH": { "value": 8, "name": "Flush" },
+    "FULL_HOUSE": { "value": 12, "name": "Full House" },
+    "FOUR_OF_A_KIND": { "value": 20, "name": "Four of a Kind" },
+    "STRAIGHT_FLUSH": { "value": 40, "name": "Straight Flush" },
+    "ROYAL_FLUSH": { "value": 50, "name": "Royal Flush" }
+  },
+  "cardValues": {
+    "blackjack": {
+      "A": [1, 11],
+      "2": [2],
+      "3": [3],
+      "4": [4],
+      "5": [5],
+      "6": [6, 9],
+      "7": [7],
+      "8": [8],
+      "9": [9],
+      "10": [10],
+      "J": [10, 11],
+      "Q": [10],
+      "K": [10]
+    },
+    "poker": {
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7,
+      "8": 8,
+      "9": 9,
+      "10": 10,
+      "J": 11,
+      "Q": 12,
+      "K": 13,
+      "A": 14
+    }
+  },
+  "cardBacks": {
+    "designs": {
+      "standard": {
+        "name": "スタンダード",
+        "pattern": "standard",
+        "baseColor": "#1a237e",
+        "patternColor": "#3949ab",
+        "description": "標準的なカード裏面"
+      },
+      "royal": {
+        "name": "ロイヤル",
+        "pattern": "royal",
+        "baseColor": "#6a1b9a",
+        "patternColor": "#ab47bc",
+        "description": "王家の紋章入り",
+        "unlockCondition": "ROYAL_FLUSH_5"
+      },
+      "shadow": {
+        "name": "シャドウ",
+        "pattern": "shadow",
+        "baseColor": "#263238",
+        "patternColor": "#455a64",
+        "description": "影に潜むデザイン",
+        "unlockCondition": "USE_PHANTOM_50"
+      },
+      "mystic": {
+        "name": "ミスティック",
+        "pattern": "mystic",
+        "baseColor": "#00695c",
+        "patternColor": "#4db6ac",
+        "description": "神秘的な模様",
+        "unlockCondition": "USE_SEER_100"
+      }
+    },
+    "markingDifficulty": {
+      "standard": 0.8,
+      "royal": 0.6,
+      "shadow": 1.2,
+      "mystic": 0.4
+    },
+    "wearRate": {
+      "shuffleWear": 0.5,
+      "drawWear": 0.2,
+      "phantomWear": 1.0,
+      "convertWear": 2.0
+    }
+  },
+  "cheatingConfig": {
+    "enabled": false,
+    "detectionThreshold": 80,
+    "baseSuspicionGain": 10,
+    "suspicionDecayRate": 5,
+    "markingTypes": {
+      "EDGE_MARK": {
+        "successRate": 0.9,
+        "detectionRisk": 20,
+        "durability": 10
+      },
+      "BEND_MARK": {
+        "successRate": 0.95,
+        "detectionRisk": 40,
+        "durability": 5
+      },
+      "SCRATCH_MARK": {
+        "successRate": 0.85,
+        "detectionRisk": 30,
+        "durability": 20
+      },
+      "INK_MARK": {
+        "successRate": 0.7,
+        "detectionRisk": 60,
+        "durability": 15,
+        "requiresItem": "SPECIAL_INK"
+      },
+      "TEXTURE_MARK": {
+        "successRate": 0.8,
+        "detectionRisk": 10,
+        "durability": 25
+      },
+      "PATTERN_MARK": {
+        "successRate": 0.6,
+        "detectionRisk": 5,
+        "durability": -1
+      }
+    }
+  }
+}
