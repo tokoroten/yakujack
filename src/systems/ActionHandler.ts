@@ -383,8 +383,8 @@ export class ActionHandler {
       };
     }
     
-    const roundState = this.gameState.getRoundState();
-    roundState.deck.rearrangeTop(count, newOrder);
+    // TODO: GameStateにdeck操作メソッドを追加する必要がある
+    // 現状は直接操作できないので、GameState経由で操作する必要がある
     
     return {
       success: true,

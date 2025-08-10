@@ -2,7 +2,9 @@ import { Card } from '../models/Card';
 import { Deck } from '../models/Deck';
 import { BlackjackCalculator } from './BlackjackCalculator';
 import { PokerEvaluator } from './PokerEvaluator';
-import { GamePhase, PlayerStats, JobType, Relic } from '../types';
+import { RelicManager } from './RelicManager';
+import { GamePhase, PlayerStats, JobType } from '../types';
+import { RelicContext } from '../types/RelicTypes';
 
 export interface GameConfig {
   targetScore: number;
@@ -42,8 +44,8 @@ export class GameState {
   // 累計スコア
   private totalScore: number;
   
-  // レリック
-  private relics: Relic[];
+  // レリック管理
+  private relicManager: RelicManager;
   
   // アクション履歴
   private actionHistory: string[];
@@ -53,7 +55,7 @@ export class GameState {
     this.currentRound = 1;
     this.totalScore = 0;
     this.phase = 'SETUP';
-    this.relics = [];
+    this.relicManager = new RelicManager();
     this.actionHistory = [];
     
     // プレイヤーステータス初期化
@@ -107,7 +109,19 @@ export class GameState {
     this.phase = 'PLAYER_TURN';
     
     // レリックの「ラウンド開始」トリガー
-    this.triggerRelics('ROUND_START');
+    const relicResults = this.relicManager.triggerRelics('ROUND_START', {
+      trigger: 'ROUND_START',
+      gameState: this
+    });
+    
+    // レリック効果を適用
+    const merged = this.relicManager.mergeRelicEffects(relicResults);
+    if (merged.addAP) {
+      this.playerStats.currentAP += merged.addAP;
+    }
+    if (merged.addMana) {
+      this.playerStats.currentMana += merged.addMana;
+    }
     
     // 初期手札を2枚引く
     this.drawCards(2);
@@ -127,7 +141,18 @@ export class GameState {
     this.updateHandEvaluation();
     
     // レリックの「カード引き」トリガー
-    this.triggerRelics('ON_DRAW');
+    const relicResults = this.relicManager.triggerRelics('ON_DRAW', {
+      trigger: 'ON_DRAW',
+      gameState: this,
+      cards: drawnCards,
+      hand: this.roundState.hand
+    });
+    
+    // レリック効果を適用
+    const merged = this.relicManager.mergeRelicEffects(relicResults);
+    if (merged.drawCards) {
+      this.drawCards(merged.drawCards);
+    }
     
     this.actionHistory.push(`Drew ${count} card(s)`);
     
@@ -147,13 +172,48 @@ export class GameState {
     this.roundState.pokerHand = pokerEval.description;
     this.roundState.multiplier = pokerEval.multiplier;
     
-    // スコア計算
-    this.roundState.score = PokerEvaluator.calculateScore(hand, this.roundState.bjTotal);
+    // 基本スコア計算
+    let baseScore = PokerEvaluator.calculateScore(hand, this.roundState.bjTotal);
+    
+    // レリックの「スコア計算」トリガー
+    const relicContext: RelicContext = {
+      trigger: 'ON_SCORE_CALC',
+      gameState: this,
+      hand: hand,
+      score: baseScore,
+      multiplier: this.roundState.multiplier,
+      pokerHand: pokerEval.hand
+    };
+    
+    const relicResults = this.relicManager.triggerRelics('ON_SCORE_CALC', relicContext);
+    const merged = this.relicManager.mergeRelicEffects(relicResults);
+    
+    // レリック効果をスコアに適用
+    if (merged.modifiedScore) {
+      baseScore *= merged.modifiedScore;
+    }
+    
+    this.roundState.score = Math.floor(baseScore);
     
     // バストした場合
     if (this.roundState.isBust) {
-      this.triggerRelics('ON_BUST');
-      this.endRound();
+      const relicResults = this.relicManager.triggerRelics('ON_BUST', {
+        trigger: 'ON_BUST',
+        gameState: this,
+        hand: hand
+      });
+      
+      const merged = this.relicManager.mergeRelicEffects(relicResults);
+      
+      // バストキャンセルのチェック
+      if (!merged.preventAction) {
+        this.endRound();
+      } else {
+        // バストを回避
+        this.roundState.isBust = false;
+        this.roundState.bjTotal = 21; // リセット
+        this.updateHandEvaluation(); // 再評価
+      }
     }
   }
 
@@ -164,7 +224,13 @@ export class GameState {
     }
     
     this.roundState.isStanding = true;
-    this.triggerRelics('ON_STAND');
+    
+    this.relicManager.triggerRelics('ON_STAND', {
+      trigger: 'ON_STAND',
+      gameState: this,
+      hand: this.roundState.hand
+    });
+    
     this.actionHistory.push('Stand');
     
     this.endRound();
@@ -219,13 +285,23 @@ export class GameState {
     
     if (isWin) {
       this.totalScore += this.roundState.score;
-      this.triggerRelics('ON_WIN');
+      this.relicManager.triggerRelics('ON_WIN', {
+        trigger: 'ON_WIN',
+        gameState: this,
+        score: this.roundState.score
+      });
     } else {
-      this.triggerRelics('ON_LOSE');
+      this.relicManager.triggerRelics('ON_LOSE', {
+        trigger: 'ON_LOSE',
+        gameState: this
+      });
     }
     
     // レリックの「ラウンド終了」トリガー
-    this.triggerRelics('ROUND_END');
+    this.relicManager.triggerRelics('ROUND_END', {
+      trigger: 'ROUND_END',
+      gameState: this
+    });
     
     this.phase = 'RESULT';
     this.actionHistory.push(`Round ${this.currentRound} ended. Score: ${this.roundState.score}`);
@@ -252,14 +328,6 @@ export class GameState {
     this.actionHistory.push(`Game ended. Victory: ${victory}, Total Score: ${this.totalScore}`);
   }
 
-  // レリックのトリガー
-  private triggerRelics(trigger: string): void {
-    for (const relic of this.relics) {
-      if (relic.trigger === trigger) {
-        relic.effect();
-      }
-    }
-  }
 
   // APを消費
   consumeAP(amount: number): boolean {
@@ -280,11 +348,12 @@ export class GameState {
   }
 
   // レリックを追加
-  addRelic(relic: Relic): void {
-    this.relics.push(relic);
-    if (relic.passive) {
-      relic.effect();
-    }
+  addRelicById(_relicId: string): void {
+    // レリックファクトリーを使用して追加（後で実装）
+    // const relic = createRelic(relicId);
+    // if (relic) {
+    //   this.relicManager.addRelic(relic);
+    // }
   }
 
   // ゲッター
@@ -315,8 +384,12 @@ export class GameState {
     return this.totalScore;
   }
 
-  getRelics(): Relic[] {
-    return [...this.relics];
+  getRelics(): any[] {
+    return this.relicManager.getRelicsInfo();
+  }
+  
+  getRelicManager(): RelicManager {
+    return this.relicManager;
   }
 
   getActionHistory(): string[] {
