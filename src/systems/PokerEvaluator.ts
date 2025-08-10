@@ -2,19 +2,22 @@ import { Card } from '../models/Card';
 import { PokerHand } from '../types';
 
 export class PokerEvaluator {
-  // ポーカー役の倍率定義
-  private static readonly HAND_MULTIPLIERS: Record<PokerHand, number> = {
-    'high_card': 1,
-    'pair': 2,
-    'two_pair': 3,
-    'three_of_a_kind': 4,
-    'straight': 5,
-    'flush': 6,
-    'full_house': 8,
-    'four_of_a_kind': 12,
-    'straight_flush': 16,
-    'royal_flush': 36
-  };
+  // ポーカー役の倍率定義（evaluateHandで使用）
+  private static getHandMultiplier(hand: PokerHand): number {
+    const multipliers: Record<PokerHand, number> = {
+      'high_card': 1,
+      'pair': 2,
+      'two_pair': 3,
+      'three_of_a_kind': 4,
+      'straight': 5,
+      'flush': 6,
+      'full_house': 8,
+      'four_of_a_kind': 12,
+      'straight_flush': 16,
+      'royal_flush': 36
+    };
+    return multipliers[hand];
+  }
 
   // 手札の役を判定
   static evaluateHand(cards: Card[]): {
@@ -34,35 +37,46 @@ export class PokerEvaluator {
     }
 
     // 役判定（強い順）
+    let hand: PokerHand;
+    let description: string;
+    
     if (this.isRoyalFlush(allCards)) {
-      return { hand: 'royal_flush', multiplier: 36, description: 'ロイヤルフラッシュ' };
+      hand = 'royal_flush';
+      description = 'ロイヤルフラッシュ';
+    } else if (this.isStraightFlush(allCards)) {
+      hand = 'straight_flush';
+      description = 'ストレートフラッシュ';
+    } else if (this.isFourOfAKind(allCards)) {
+      hand = 'four_of_a_kind';
+      description = 'フォーカード';
+    } else if (this.isFullHouse(allCards)) {
+      hand = 'full_house';
+      description = 'フルハウス';
+    } else if (this.isFlush(allCards)) {
+      hand = 'flush';
+      description = 'フラッシュ';
+    } else if (this.isStraight(allCards)) {
+      hand = 'straight';
+      description = 'ストレート';
+    } else if (this.isThreeOfAKind(allCards)) {
+      hand = 'three_of_a_kind';
+      description = 'スリーカード';
+    } else if (this.isTwoPair(allCards)) {
+      hand = 'two_pair';
+      description = 'ツーペア';
+    } else if (this.isPair(allCards)) {
+      hand = 'pair';
+      description = 'ワンペア';
+    } else {
+      hand = 'high_card';
+      description = 'ハイカード';
     }
-    if (this.isStraightFlush(allCards)) {
-      return { hand: 'straight_flush', multiplier: 16, description: 'ストレートフラッシュ' };
-    }
-    if (this.isFourOfAKind(allCards)) {
-      return { hand: 'four_of_a_kind', multiplier: 12, description: 'フォーカード' };
-    }
-    if (this.isFullHouse(allCards)) {
-      return { hand: 'full_house', multiplier: 8, description: 'フルハウス' };
-    }
-    if (this.isFlush(allCards)) {
-      return { hand: 'flush', multiplier: 6, description: 'フラッシュ' };
-    }
-    if (this.isStraight(allCards)) {
-      return { hand: 'straight', multiplier: 5, description: 'ストレート' };
-    }
-    if (this.isThreeOfAKind(allCards)) {
-      return { hand: 'three_of_a_kind', multiplier: 4, description: 'スリーカード' };
-    }
-    if (this.isTwoPair(allCards)) {
-      return { hand: 'two_pair', multiplier: 3, description: 'ツーペア' };
-    }
-    if (this.isPair(allCards)) {
-      return { hand: 'pair', multiplier: 2, description: 'ワンペア' };
-    }
-
-    return { hand: 'high_card', multiplier: 1, description: 'ハイカード' };
+    
+    return {
+      hand,
+      multiplier: this.getHandMultiplier(hand),
+      description
+    };
   }
 
   // ランクごとにカードをグループ化

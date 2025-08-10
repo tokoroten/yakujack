@@ -356,6 +356,35 @@ export class GameState {
     // }
   }
 
+  // デッキ操作メソッド
+  peekDeck(count: number): Card[] {
+    return this.roundState.deck.peek(count);
+  }
+
+  rearrangeDeckTop(count: number, newOrder: number[]): void {
+    this.roundState.deck.rearrangeTop(count, newOrder);
+  }
+
+  markRandomCards(count: number): void {
+    const cards = this.roundState.deck.getAllCards();
+    const unmarkedCards = cards.filter(card => !card.isMarked());
+    
+    // ランダムにカードを選んでマーク
+    for (let i = 0; i < count && i < unmarkedCards.length; i++) {
+      const randomIndex = Math.floor(Math.random() * unmarkedCards.length);
+      const card = unmarkedCards.splice(randomIndex, 1)[0];
+      card.mark('glow'); // デフォルトは光るマーク
+    }
+  }
+
+  getDeckRemaining(): number {
+    return this.roundState.deck.getRemaining();
+  }
+
+  getDiscardCount(): number {
+    return this.roundState.deck.getDiscardCount();
+  }
+
   // ゲッター
   getConfig(): GameConfig {
     return { ...this.config };
