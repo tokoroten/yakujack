@@ -26,9 +26,10 @@
 - [x] PokerEvaluatorのHAND_MULTIPLIERS未使用警告を解消
 
 ### 統合作業
-- [ ] ゲームシーンへのGameState統合
-- [ ] カードUIとゲームロジックの接続
-- [ ] アクションボタンとActionHandlerの接続
+- [x] ゲームシーンへのGameState統合
+- [x] GamePlaySceneの作成
+- [ ] カードUIとゲームロジックの完全接続
+- [ ] アクションボタンとActionHandlerの接続完了
 
 ## 優先度：中 🟡
 
